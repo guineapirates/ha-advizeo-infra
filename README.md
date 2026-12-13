@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/advizeo_infra/brand/dark_logo.png">
+    <source media="(prefers-color-scheme: light)" srcset="custom_components/advizeo_infra/brand/logo.png">
+    <img alt="Advizeo Infra für Home Assistant" src="custom_components/advizeo_infra/brand/logo.png" width="420">
+  </picture>
+</p>
+
 # Advizeo Infra für Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
