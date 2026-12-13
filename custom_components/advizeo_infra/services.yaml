@@ -1,0 +1,18 @@
+import_history:
+  name: Import historical statistics
+  description: Fetch all available historical readings from Advizeo Infra and import them into Home Assistant long-term statistics.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional config entry ID to limit the import to a specific Advizeo account.
+      required: false
+      example: "01JXXXXXXXXXXXXXXXXXXXXXXX"
+      selector:
+        text:
+    force:
+      name: Force backfill before existing statistics
+      description: When enabled, backfills readings earlier than existing statistics and aligns the cumulative sum to avoid spikes.
+      required: false
+      default: false
+      selector:
+        boolean:

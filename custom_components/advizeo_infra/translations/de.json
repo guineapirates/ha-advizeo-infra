@@ -1,0 +1,92 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mit Advizeo Infra verbinden",
+        "description": "Gib deine Advizeo-Infra-Zugangsdaten ein. Lasse die Account- / Workspace-ID leer, um sie automatisch beim Login zu erkennen.",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort",
+          "account_id": "Account- / Workspace-ID (optional)",
+          "scan_interval": "Abrufintervall (Stunden)",
+          "import_history": "Historische Werte bei Einrichtung importieren"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Advizeo Infra neu anmelden",
+        "description": "Bitte gib das aktuelle Passwort für {email} ein.",
+        "data": {
+          "password": "Passwort"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zu Advizeo Infra fehlgeschlagen.",
+      "invalid_auth": "Ungültige E-Mail-Adresse oder falsches Passwort.",
+      "unknown": "Unerwarteter Fehler."
+    },
+    "abort": {
+      "already_configured": "Dieser Advizeo-Account ist bereits eingerichtet.",
+      "reauth_successful": "Erneute Anmeldung erfolgreich."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Advizeo Infra Optionen",
+        "data": {
+          "scan_interval": "Abrufintervall (Stunden)",
+          "import_history": "Historische Werte beim Start importieren, falls fehlend"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "heat_energy": {
+        "name": "Wärmeenergie"
+      },
+      "heat_volume": {
+        "name": "Wärmedurchflussvolumen"
+      },
+      "warm_water": {
+        "name": "Warmwasser"
+      },
+      "cold_water": {
+        "name": "Kaltwasser"
+      },
+      "electricity": {
+        "name": "Strom"
+      },
+      "gas": {
+        "name": "Gas"
+      },
+      "gateway_battery": {
+        "name": "Akku"
+      },
+      "gateway_mobile_signal": {
+        "name": "Mobilfunksignal"
+      },
+      "gateway_supply_voltage": {
+        "name": "Versorgungsspannung"
+      },
+      "gateway_cpu_temp": {
+        "name": "CPU-Temperatur"
+      },
+      "gateway_last_heartbeat": {
+        "name": "Letzter Heartbeat"
+      },
+      "gateway_next_sample_time": {
+        "name": "Nächste Ablesung"
+      },
+      "gateway_next_transmission_time": {
+        "name": "Nächste Übertragung"
+      }
+    },
+    "binary_sensor": {
+      "gateway_connectivity": {
+        "name": "Verbindung"
+      }
+    }
+  }
+}

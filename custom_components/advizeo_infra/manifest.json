@@ -1,0 +1,14 @@
+{
+  "domain": "advizeo_infra",
+  "name": "Advizeo Infra",
+  "after_dependencies": ["recorder"],
+  "codeowners": ["@guineapirates"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/guineapirates/ha-advizeo-infra",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/guineapirates/ha-advizeo-infra/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

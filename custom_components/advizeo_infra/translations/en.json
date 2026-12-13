@@ -1,0 +1,92 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Advizeo Infra",
+        "description": "Enter your Advizeo Infra portal credentials. Leave Account / Workspace ID blank to auto-detect it from your login.",
+        "data": {
+          "email": "Email",
+          "password": "Password",
+          "account_id": "Account / Workspace ID (optional)",
+          "scan_interval": "Update interval (hours)",
+          "import_history": "Import historical readings on setup"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Advizeo Infra",
+        "description": "Please enter the updated password for {email}.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to Advizeo Infra.",
+      "invalid_auth": "Invalid email or password.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This Advizeo account is already configured.",
+      "reauth_successful": "Re-authentication was successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Advizeo Infra Options",
+        "data": {
+          "scan_interval": "Update interval (hours)",
+          "import_history": "Import historical readings on startup if missing"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "heat_energy": {
+        "name": "Heat energy"
+      },
+      "heat_volume": {
+        "name": "Heat volume"
+      },
+      "warm_water": {
+        "name": "Warm water"
+      },
+      "cold_water": {
+        "name": "Cold water"
+      },
+      "electricity": {
+        "name": "Electricity"
+      },
+      "gas": {
+        "name": "Gas"
+      },
+      "gateway_battery": {
+        "name": "Battery"
+      },
+      "gateway_mobile_signal": {
+        "name": "Mobile signal"
+      },
+      "gateway_supply_voltage": {
+        "name": "Supply voltage"
+      },
+      "gateway_cpu_temp": {
+        "name": "CPU temperature"
+      },
+      "gateway_last_heartbeat": {
+        "name": "Last heartbeat"
+      },
+      "gateway_next_sample_time": {
+        "name": "Next sample time"
+      },
+      "gateway_next_transmission_time": {
+        "name": "Next transmission time"
+      }
+    },
+    "binary_sensor": {
+      "gateway_connectivity": {
+        "name": "Connectivity"
+      }
+    }
+  }
+}
