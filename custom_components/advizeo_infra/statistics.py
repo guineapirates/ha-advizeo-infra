@@ -297,7 +297,7 @@ async def async_import_history(
                         stat_dicts, live_state, live_sum
                     )
                     if abs(adjustment) > 1e-6:
-                        await recorder.async_adjust_statistics(
+                        recorder.async_adjust_statistics(
                             entity_id,
                             live_start,
                             adjustment,
