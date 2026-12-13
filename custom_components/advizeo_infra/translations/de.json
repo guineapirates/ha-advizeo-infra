@@ -8,7 +8,8 @@
           "email": "E-Mail",
           "password": "Passwort",
           "account_id": "Account- / Workspace-ID (optional)",
-          "scan_interval": "Abrufintervall (Stunden)",
+          "smart_polling": "Smart-Polling (15 Min. nach Gateway-Übertragung abrufen)",
+          "scan_interval": "Fallback- / festes Abrufintervall (Stunden)",
           "import_history": "Historische Werte bei Einrichtung importieren"
         }
       },
@@ -35,7 +36,8 @@
       "init": {
         "title": "Advizeo Infra Optionen",
         "data": {
-          "scan_interval": "Abrufintervall (Stunden)",
+          "smart_polling": "Smart-Polling (15 Min. nach Gateway-Übertragung abrufen)",
+          "scan_interval": "Fallback- / festes Abrufintervall (Stunden)",
           "import_history": "Historische Werte beim Start importieren, falls fehlend"
         }
       }

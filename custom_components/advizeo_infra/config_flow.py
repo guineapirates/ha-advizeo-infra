@@ -21,7 +21,9 @@ from .const import (
     CONF_ACCOUNT_ID,
     CONF_IMPORT_HISTORY,
     CONF_SCAN_INTERVAL,
+    CONF_SMART_POLLING,
     DEFAULT_SCAN_INTERVAL_HOURS,
+    DEFAULT_SMART_POLLING,
     DOMAIN,
     MAX_SCAN_INTERVAL_HOURS,
     MIN_SCAN_INTERVAL_HOURS,
@@ -37,6 +39,10 @@ def _build_user_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
             vol.Optional(
                 CONF_ACCOUNT_ID, default=defaults.get(CONF_ACCOUNT_ID, "")
             ): str,
+            vol.Optional(
+                CONF_SMART_POLLING,
+                default=defaults.get(CONF_SMART_POLLING, DEFAULT_SMART_POLLING),
+            ): bool,
             vol.Optional(
                 CONF_SCAN_INTERVAL,
                 default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_HOURS),
@@ -111,6 +117,9 @@ class AdvizeoConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_ACCOUNT_ID: resolved_account,
                 }
                 options = {
+                    CONF_SMART_POLLING: user_input.get(
+                        CONF_SMART_POLLING, DEFAULT_SMART_POLLING
+                    ),
                     CONF_SCAN_INTERVAL: user_input.get(
                         CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_HOURS
                     ),
@@ -186,6 +195,10 @@ class AdvizeoOptionsFlow(OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
+        current_smart = self.config_entry.options.get(
+            CONF_SMART_POLLING,
+            self.config_entry.data.get(CONF_SMART_POLLING, DEFAULT_SMART_POLLING),
+        )
         current_interval = self.config_entry.options.get(
             CONF_SCAN_INTERVAL,
             self.config_entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_HOURS),
@@ -196,6 +209,9 @@ class AdvizeoOptionsFlow(OptionsFlow):
             step_id="init",
             data_schema=vol.Schema(
                 {
+                    vol.Optional(
+                        CONF_SMART_POLLING, default=current_smart
+                    ): bool,
                     vol.Optional(
                         CONF_SCAN_INTERVAL, default=current_interval
                     ): vol.All(

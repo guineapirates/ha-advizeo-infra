@@ -12,6 +12,7 @@ Die Integration erkennt automatisch alle **aktiven Zähler** und **aktiven Gatew
 ## Features
 
 - **Keine Secrets oder harten IDs im Code**: Komplette Einrichtung über die Home-Assistant-UI (`config_flow`), inklusive automatischer Erkennung deiner Workspace-/Account-ID und automatischem Token-Refresh bei abgelaufenen Sitzungen.
+- **Smart-Polling**: Plant den nächsten Abruf automatisch auf **15 Minuten nach der nächsten geplanten Gateway-Übertragung** (`next_transmission_time`), statt unnötig oft abzufragen (mit Fallback auf das konfigurierte Intervall).
 - **Nur aktive Geräte**: Deaktivierte oder demontierte Zähler sowie deaktivierte Gateways werden automatisch herausgefiltert.
 - **Energie-Dashboard-kompatibel**:
   - **Wärmezähler**: Energie automatisch umgerechnet von `Wh` auf `kWh` (`device_class: energy`, `state_class: total_increasing`) + Durchflussvolumen (`m³`) als Diagnosesensor.
@@ -57,7 +58,8 @@ Klicke auf den Badge oben (**Open HACS Repository**), um das Repository direkt i
    - **E-Mail**: z. B. `user@example.com`
    - **Passwort**: dein Portal-Passwort
    - **Account- / Workspace-ID (optional)**: leer lassen, um sie automatisch beim Login auszulesen
-   - **Abrufintervall (Stunden)**: Standard `6` (einstellbar von `1` bis `24`)
+   - **Smart-Polling (15 Min. nach Gateway-Übertragung abrufen)**: standardmäßig aktiviert
+   - **Fallback- / festes Abrufintervall (Stunden)**: Standard `6` (einstellbar von `1` bis `24`; greift als Fallback oder wenn Smart-Polling deaktiviert ist)
    - **Historische Werte bei Einrichtung importieren**: standardmäßig aktiviert
 
 ### Energie-Dashboard einrichten

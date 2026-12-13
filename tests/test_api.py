@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import aiohttp
@@ -12,6 +12,8 @@ import pytest
 from custom_components.advizeo_infra.api import (
     AdvizeoApiClient,
     AdvizeoAuthError,
+    AdvizeoGateway,
+    compute_next_poll_interval,
     normalize_measurement,
     parse_iso_datetime,
 )
@@ -349,3 +351,61 @@ async def test_client_login_fetch_active_only_and_token_refresh(
             assert state["token_seq"] == 2
     finally:
         await runner.cleanup()
+
+
+def _make_gateway(
+    gw_id: str, next_transmission: datetime | None
+) -> AdvizeoGateway:
+    return AdvizeoGateway(
+        gateway_id=gw_id,
+        serial_number=f"GW-{gw_id}",
+        mivd=None,
+        device_type="mCON-4",
+        firmware_version="1.3.00",
+        online=True,
+        online_status="online",
+        last_response_at=None,
+        battery=95.0,
+        mobile_signal=-80.0,
+        supply_voltage=3.3,
+        cpu_temp=12.0,
+        heartbeat_timestamp=None,
+        next_sample_time=None,
+        next_transmission_time=next_transmission,
+        lost_frames=0,
+        transmitted_frames=10,
+        saved_frames=10,
+    )
+
+
+def test_compute_next_poll_interval() -> None:
+    """Verify smart polling schedule, clamping, overdue retry, and fallbacks."""
+    now = datetime(2026, 12, 13, 13, 0, tzinfo=timezone.utc)
+
+    # Disabled smart polling uses fallback
+    gw = _make_gateway("1", datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc))
+    assert compute_next_poll_interval([gw], now, fallback_hours=6, smart_polling=False) == timedelta(hours=6)
+
+    # No gateways / no timestamp uses fallback
+    assert compute_next_poll_interval([], now, fallback_hours=6) == timedelta(hours=6)
+    assert compute_next_poll_interval([_make_gateway("1", None)], now, fallback_hours=6) == timedelta(hours=6)
+
+    # Normal upcoming transmission: 24h away -> 24h + 15m buffer = 24h15m
+    assert compute_next_poll_interval([gw], now, fallback_hours=6) == timedelta(hours=24, minutes=15)
+
+    # Clamps minimum to 15 minutes when transmission+buffer is only 5 minutes away
+    very_soon = _make_gateway("1", now - timedelta(minutes=10))
+    assert compute_next_poll_interval([very_soon], now, fallback_hours=6) == timedelta(minutes=15)
+
+    # Overdue within 2h window -> retries after 30 minutes
+    overdue = _make_gateway("1", now - timedelta(minutes=25))
+    assert compute_next_poll_interval([overdue], now, fallback_hours=6) == timedelta(minutes=30)
+
+    # Stale (>2h past) -> falls back to fallback_hours
+    stale = _make_gateway("1", now - timedelta(hours=3))
+    assert compute_next_poll_interval([stale], now, fallback_hours=6) == timedelta(hours=6)
+
+    # Multiple gateways -> picks earliest upcoming target
+    later = _make_gateway("2", datetime(2026, 12, 14, 15, 0, tzinfo=timezone.utc))
+    sooner = _make_gateway("3", datetime(2026, 12, 13, 18, 0, tzinfo=timezone.utc))
+    assert compute_next_poll_interval([later, sooner], now, fallback_hours=6) == timedelta(hours=5, minutes=15)

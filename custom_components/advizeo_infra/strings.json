@@ -8,7 +8,8 @@
           "email": "Email",
           "password": "Password",
           "account_id": "Account / Workspace ID (optional)",
-          "scan_interval": "Update interval (hours)",
+          "smart_polling": "Smart polling (poll 15 min after gateway transmission)",
+          "scan_interval": "Fallback / fixed update interval (hours)",
           "import_history": "Import historical readings on setup"
         }
       },
@@ -35,7 +36,8 @@
       "init": {
         "title": "Advizeo Infra Options",
         "data": {
-          "scan_interval": "Update interval (hours)",
+          "smart_polling": "Smart polling (poll 15 min after gateway transmission)",
+          "scan_interval": "Fallback / fixed update interval (hours)",
           "import_history": "Import historical readings on startup if missing"
         }
       }

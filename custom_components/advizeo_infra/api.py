@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from http.cookies import SimpleCookie
@@ -16,6 +17,11 @@ from .const import (
     DEFAULT_RECENT_DAYS,
     PORTAL_LOGIN_URL,
     PORTAL_ORIGIN,
+    SMART_POLLING_BUFFER_MINUTES,
+    SMART_POLLING_MAX_HOURS,
+    SMART_POLLING_MIN_MINUTES,
+    SMART_POLLING_OVERDUE_WINDOW_HOURS,
+    SMART_POLLING_RETRY_MINUTES,
 )
 
 PAGE_LIMIT = 50
@@ -673,3 +679,61 @@ class AdvizeoApiClient:
             meters=meters,
             gateways=gateways,
         )
+
+
+def compute_next_poll_interval(
+    gateways: Iterable[AdvizeoGateway],
+    now: datetime,
+    fallback_hours: int,
+    smart_polling: bool = True,
+) -> timedelta:
+    """Compute the optimal coordinator interval from gateway transmission schedules.
+
+    When ``smart_polling`` is enabled, schedules the next poll for
+    ``next_transmission_time + SMART_POLLING_BUFFER_MINUTES`` (clamped between
+    15 minutes and 26 hours). If a transmission is overdue by at most 2 hours,
+    retries after 30 minutes. Falls back to ``fallback_hours`` when disabled,
+    when no timestamps exist, or when all gateway timestamps are stale.
+    """
+    fallback = timedelta(hours=fallback_hours)
+    if not smart_polling:
+        return fallback
+
+    now_utc = (
+        now.astimezone(timezone.utc)
+        if now.tzinfo is not None
+        else now.replace(tzinfo=timezone.utc)
+    )
+
+    times = [
+        (
+            gw.next_transmission_time.astimezone(timezone.utc)
+            if gw.next_transmission_time.tzinfo is not None
+            else gw.next_transmission_time.replace(tzinfo=timezone.utc)
+        )
+        for gw in gateways
+        if gw.next_transmission_time is not None
+    ]
+    if not times:
+        return fallback
+
+    buffer = timedelta(minutes=SMART_POLLING_BUFFER_MINUTES)
+    overdue_window = timedelta(hours=SMART_POLLING_OVERDUE_WINDOW_HOURS)
+
+    upcoming_targets = [ts + buffer for ts in times if ts + buffer > now_utc]
+    overdue_recent = [
+        ts
+        for ts in times
+        if ts + buffer <= now_utc and (now_utc - ts) <= overdue_window
+    ]
+
+    if overdue_recent:
+        return timedelta(minutes=SMART_POLLING_RETRY_MINUTES)
+
+    if upcoming_targets:
+        delta = min(upcoming_targets) - now_utc
+        min_delta = timedelta(minutes=SMART_POLLING_MIN_MINUTES)
+        max_delta = timedelta(hours=SMART_POLLING_MAX_HOURS)
+        return max(min_delta, min(max_delta, delta))
+
+    return fallback
