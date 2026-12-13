@@ -19,16 +19,13 @@ RESET_THRESHOLD_RATIO = 0.9
 
 def build_statistics_data(
     points: list[tuple[datetime, float]],
-    existing_first_stat: tuple[datetime, float, float] | None = None,
 ) -> list[dict[str, Any]]:
     """Convert raw timestamped meter readings into hourly recorder StatisticData rows.
 
-    Buckets readings to top-of-hour UTC (keeping the latest reading per hour),
-    computes a monotonically increasing cumulative ``sum`` handling genuine meter
-    resets while ignoring minor backflow/rounding jitter, and—when
-    ``existing_first_stat = (start, state, sum)`` is provided—filters to hours
-    strictly before ``start`` and shifts ``sum`` so there is no jump at the
-    boundary.
+    Buckets readings to top-of-hour UTC (keeping the latest reading per hour)
+    and computes a non-negative, monotonically increasing cumulative ``sum``
+    starting at ``0.0``, handling genuine meter resets (>10% drop) while
+    ignoring minor backflow or rounding jitter.
     """
     if not points:
         return []
@@ -46,21 +43,6 @@ def build_statistics_data(
             hourly_latest[hour_start] = (ts_utc, float(value))
 
     sorted_hours = sorted(hourly_latest.items(), key=lambda item: item[0])
-
-    if existing_first_stat is not None:
-        existing_start, existing_state, existing_sum = existing_first_stat
-        existing_start_utc = (
-            existing_start.astimezone(timezone.utc)
-            if existing_start.tzinfo is not None
-            else existing_start.replace(tzinfo=timezone.utc)
-        )
-        sorted_hours = [
-            (hour, pair)
-            for hour, pair in sorted_hours
-            if hour < existing_start_utc
-        ]
-        if not sorted_hours:
-            return []
 
     rows: list[dict[str, Any]] = []
     running_sum = 0.0
@@ -87,19 +69,41 @@ def build_statistics_data(
             }
         )
 
-    if existing_first_stat is not None and rows and high_water is not None:
-        _, existing_state, existing_sum = existing_first_stat
-        if existing_state >= high_water:
-            bridge_delta = existing_state - high_water
-        elif existing_state < high_water * RESET_THRESHOLD_RATIO:
-            bridge_delta = existing_state
-        else:
-            bridge_delta = 0.0
-        offset = float(existing_sum) - (running_sum + bridge_delta)
-        for row in rows:
-            row["sum"] = round(row["sum"] + offset, 6)
-
     return rows
+
+
+def compute_forward_adjustment(
+    hist_rows: list[dict[str, Any]],
+    next_live_state: float,
+    next_live_sum: float,
+) -> float:
+    """Compute the adjustment needed to shift post-history live statistics forward.
+
+    Ensures the first live statistic recorded after historical data continues
+    seamlessly from the final historical ``sum`` without pushing historical sums
+    negative.
+    """
+    if not hist_rows:
+        return 0.0
+
+    high_water: float | None = None
+    for row in hist_rows:
+        val = float(row["state"])
+        if high_water is None or val >= high_water or val < high_water * RESET_THRESHOLD_RATIO:
+            high_water = val
+
+    assert high_water is not None
+    last_hist_sum = float(hist_rows[-1]["sum"])
+
+    if next_live_state >= high_water:
+        bridge_delta = next_live_state - high_water
+    elif next_live_state < high_water * RESET_THRESHOLD_RATIO:
+        bridge_delta = next_live_state
+    else:
+        bridge_delta = 0.0
+
+    target_sum = last_hist_sum + bridge_delta
+    return round(target_sum - float(next_live_sum), 6)
 
 
 def _parse_stat_start(raw_start: Any) -> datetime | None:
@@ -227,48 +231,7 @@ async def async_import_history(
                 continue
 
             raw_points = [(pt.timestamp, pt.value) for pt in series]
-            last_hist_hour = max(
-                (
-                    ts.astimezone(timezone.utc)
-                    if ts.tzinfo is not None
-                    else ts.replace(tzinfo=timezone.utc)
-                ).replace(minute=0, second=0, microsecond=0)
-                for ts, _ in raw_points
-            )
-
-            existing_first: tuple[datetime, float, float] | None = None
-            if has_existing and force:
-                period_stats = await recorder.async_add_executor_job(
-                    statistics_during_period,
-                    hass,
-                    last_hist_hour + timedelta(hours=1),
-                    None,
-                    {entity_id},
-                    "hour",
-                    None,
-                    {"state", "sum"},
-                )
-                entity_stats = period_stats.get(entity_id) or []
-                if entity_stats:
-                    first_row = entity_stats[0]
-                    first_start = _parse_stat_start(first_row.get("start"))
-                    first_state = first_row.get("state")
-                    first_sum = first_row.get("sum")
-                    if (
-                        first_start is not None
-                        and first_state is not None
-                        and first_sum is not None
-                    ):
-                        existing_first = (
-                            first_start,
-                            float(first_state),
-                            float(first_sum),
-                        )
-
-            stat_dicts = build_statistics_data(
-                raw_points,
-                existing_first_stat=existing_first,
-            )
+            stat_dicts = build_statistics_data(raw_points)
             if not stat_dicts:
                 continue
 
@@ -293,5 +256,59 @@ async def async_import_history(
                 len(stat_rows),
                 entity_id,
             )
+
+            if has_existing and force:
+                last_hist_hour = stat_dicts[-1]["start"]
+                after_start = last_hist_hour + timedelta(hours=1)
+                first_live: tuple[datetime, float, float] | None = None
+
+                for period in ("hour", "5minute"):
+                    period_stats = await recorder.async_add_executor_job(
+                        statistics_during_period,
+                        hass,
+                        after_start,
+                        None,
+                        {entity_id},
+                        period,
+                        None,
+                        {"state", "sum"},
+                    )
+                    entity_stats = period_stats.get(entity_id) or []
+                    if entity_stats:
+                        first_row = entity_stats[0]
+                        first_start = _parse_stat_start(first_row.get("start"))
+                        first_state = first_row.get("state")
+                        first_sum = first_row.get("sum")
+                        if (
+                            first_start is not None
+                            and first_state is not None
+                            and first_sum is not None
+                        ):
+                            first_live = (
+                                first_start,
+                                float(first_state),
+                                float(first_sum),
+                            )
+                            break
+
+                if first_live is not None:
+                    live_start, live_state, live_sum = first_live
+                    adjustment = compute_forward_adjustment(
+                        stat_dicts, live_state, live_sum
+                    )
+                    if abs(adjustment) > 1e-6:
+                        await recorder.async_adjust_statistics(
+                            entity_id,
+                            live_start,
+                            adjustment,
+                            latest_point.unit,
+                        )
+                        _LOGGER.info(
+                            "Adjusted post-history live statistics for %s from %s by %+.6f %s",
+                            entity_id,
+                            live_start.isoformat(),
+                            adjustment,
+                            latest_point.unit,
+                        )
 
     return results
