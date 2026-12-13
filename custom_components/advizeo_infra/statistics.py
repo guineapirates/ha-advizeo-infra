@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -12,6 +12,10 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+# Match Home Assistant Core's 10% drop heuristic for TOTAL_INCREASING resets so
+# minor rounding or backflow jitter (e.g. -0.001 m3) is not treated as a reset.
+RESET_THRESHOLD_RATIO = 0.9
+
 
 def build_statistics_data(
     points: list[tuple[datetime, float]],
@@ -20,10 +24,11 @@ def build_statistics_data(
     """Convert raw timestamped meter readings into hourly recorder StatisticData rows.
 
     Buckets readings to top-of-hour UTC (keeping the latest reading per hour),
-    computes a monotonically increasing cumulative ``sum`` handling meter resets,
-    and—when ``existing_first_stat = (start, state, sum)`` is provided—filters
-    to hours strictly before ``start`` and shifts ``sum`` so there is no jump at
-    the boundary.
+    computes a monotonically increasing cumulative ``sum`` handling genuine meter
+    resets while ignoring minor backflow/rounding jitter, and—when
+    ``existing_first_stat = (start, state, sum)`` is provided—filters to hours
+    strictly before ``start`` and shifts ``sum`` so there is no jump at the
+    boundary.
     """
     if not points:
         return []
@@ -59,15 +64,21 @@ def build_statistics_data(
 
     rows: list[dict[str, Any]] = []
     running_sum = 0.0
-    prev_val: float | None = None
+    high_water: float | None = None
 
     for hour_start, (_, val) in sorted_hours:
-        if prev_val is None:
+        if high_water is None:
             running_sum = 0.0
-        else:
-            delta = val - prev_val
-            running_sum += delta if delta >= 0 else val
-        prev_val = val
+            high_water = val
+        elif val >= high_water:
+            running_sum += val - high_water
+            high_water = val
+        elif val < high_water * RESET_THRESHOLD_RATIO:
+            # Genuine meter reset / replacement
+            running_sum += val
+            high_water = val
+        # Else: minor jitter/backflow within 10%; keep running_sum and high_water
+
         rows.append(
             {
                 "start": hour_start,
@@ -76,13 +87,14 @@ def build_statistics_data(
             }
         )
 
-    if existing_first_stat is not None and rows and prev_val is not None:
+    if existing_first_stat is not None and rows and high_water is not None:
         _, existing_state, existing_sum = existing_first_stat
-        bridge_delta = (
-            existing_state - prev_val
-            if existing_state >= prev_val
-            else existing_state
-        )
+        if existing_state >= high_water:
+            bridge_delta = existing_state - high_water
+        elif existing_state < high_water * RESET_THRESHOLD_RATIO:
+            bridge_delta = existing_state
+        else:
+            bridge_delta = 0.0
         offset = float(existing_sum) - (running_sum + bridge_delta)
         for row in rows:
             row["sum"] = round(row["sum"] + offset, 6)
@@ -201,12 +213,35 @@ async def async_import_history(
                 )
                 continue
 
+            if meter.meter_id not in history_cache:
+                history_cache[meter.meter_id] = (
+                    await coordinator.api.async_fetch_meter_values(
+                        meter_id=meter.meter_id,
+                        category=meter.category,
+                        since=None,
+                    )
+                )
+
+            series = history_cache[meter.meter_id].get(m_key, [])
+            if not series:
+                continue
+
+            raw_points = [(pt.timestamp, pt.value) for pt in series]
+            last_hist_hour = max(
+                (
+                    ts.astimezone(timezone.utc)
+                    if ts.tzinfo is not None
+                    else ts.replace(tzinfo=timezone.utc)
+                ).replace(minute=0, second=0, microsecond=0)
+                for ts, _ in raw_points
+            )
+
             existing_first: tuple[datetime, float, float] | None = None
             if has_existing and force:
                 period_stats = await recorder.async_add_executor_job(
                     statistics_during_period,
                     hass,
-                    datetime(1970, 1, 1, tzinfo=timezone.utc),
+                    last_hist_hour + timedelta(hours=1),
                     None,
                     {entity_id},
                     "hour",
@@ -230,20 +265,6 @@ async def async_import_history(
                             float(first_sum),
                         )
 
-            if meter.meter_id not in history_cache:
-                history_cache[meter.meter_id] = (
-                    await coordinator.api.async_fetch_meter_values(
-                        meter_id=meter.meter_id,
-                        category=meter.category,
-                        since=None,
-                    )
-                )
-
-            series = history_cache[meter.meter_id].get(m_key, [])
-            if not series:
-                continue
-
-            raw_points = [(pt.timestamp, pt.value) for pt in series]
             stat_dicts = build_statistics_data(
                 raw_points,
                 existing_first_stat=existing_first,

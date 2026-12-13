@@ -45,6 +45,18 @@ def test_build_statistics_data_handles_meter_reset() -> None:
     assert [r["sum"] for r in rows] == [0.0, 10.0, 13.0, 18.0]
 
 
+def test_build_statistics_data_ignores_minor_jitter() -> None:
+    """Ensure minor rounding/backflow dips (<10%) do not trigger a false meter reset."""
+    points = [
+        (datetime(2026, 9, 1, 9, 0, tzinfo=timezone.utc), 38.627),
+        (datetime(2026, 9, 2, 9, 0, tzinfo=timezone.utc), 38.626),
+        (datetime(2026, 9, 9, 9, 0, tzinfo=timezone.utc), 38.776),
+    ]
+
+    rows = build_statistics_data(points)
+    assert [r["sum"] for r in rows] == [0.0, 0.0, 0.149]
+
+
 def test_build_statistics_data_aligns_before_existing_statistic() -> None:
     """Ensure backfill before existing stats aligns sum seamlessly without spikes."""
     points = [
